@@ -71,7 +71,7 @@
 
 {# the Pokémon card database doesn't list jumbo cards, so a jumbo filter can't find new ones.
    never shown for Magic: Magic's big cards are "Oversized", and Scryfall lists them all #}
-{% if search and size and 'Jumbo' in size and category != 'Magic' %}
+{% if search and size and 'Jumbo' in size and category == 'Pokémon' %}
 <p class="smart-note">Only jumbo cards already on TopDeck show here: the Pokémon card database doesn't list
   jumbos. To add a jumbo Pokémon card, search with "All sizes" and pick its size when you add it.</p>
 {% endif %}

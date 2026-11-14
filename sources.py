@@ -389,6 +389,21 @@ def matches(printing, wanted):
     return True
 
 
+def pokemon_jumbo_size(found):
+    """Choose a Pokémon jumbo size based on the year the user searched for."""
+    year = found.get('wanted_year')
+
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        year = None
+
+    if year is not None and year < 2020:
+        return 'Vintage Jumbo'
+
+    return 'Modern Jumbo'
+
+
 def find_printings(found):
     """The real printings for a card Claude found, best matches first.
     Returns (the printings, how many there are)."""
@@ -409,8 +424,12 @@ def find_printings(found):
     # no API to check with: use Claude's details
     if printings is None:
         card = dict(found)
+
+        size = 'Standard'
+        if found.get('category') == 'Pokémon' and found.get('size') == 'Jumbo':
+            size = pokemon_jumbo_size(found)
         card.update({'image_url': None, 'back_image_url': None, 'source': 'ai', 'external_id': None,
-                     'size': 'Standard'})  # TODO (Pokémon): pick a jumbo size here when the search asks for jumbo
+                     'size': size})  # TODO (Pokémon): pick a jumbo size here when the search asks for jumbo
         return [card], 1
 
     # the API has no card with this name, so Claude probably got it wrong: skip it
@@ -423,13 +442,15 @@ def find_printings(found):
 
     # they asked for a big card (jumbo, oversized...)
     if found.get('size') == 'Jumbo':
-        big = [p for p in matching if p['size'] != 'Standard']
-        if big:
-            matching = big
-        # TODO (Pokémon): the Pokémon API doesn't list jumbo cards, so pre-pick Modern Jumbo
-        # (2020 and later) or Vintage Jumbo (before 2020) for the user here
-        # Magic: Scryfall knows every oversized card, so if there's none, show the normal ones
-        # (the search page says there's no oversized version). sports cards are always Standard
+        if found.get('category') == 'Pokémon':
+            size = pokemon_jumbo_size(found)
+
+            for p in matching:
+                p['size'] = size
+        else:
+            big = [p for p in matching if p['size'] != 'Standard']
+            if big:
+                matching = big
 
     for p in matching:
         p['category'] = found['category']

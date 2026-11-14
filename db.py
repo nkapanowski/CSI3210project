@@ -12,13 +12,13 @@ DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'topdeck.db')
 # category choices, and the subcategories for Sports
 CATEGORIES = ['Magic', 'Pokémon', 'Sports', 'Other']
 # card sizes. big cards are display cards (not tournament legal)
-SIZES = ['Standard', 'Oversized']  # TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
+SIZES = ['Standard', 'Oversized', 'Modern Jumbo', 'Vintage Jumbo']  # TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
 
 # which sizes each category has: Magic's big cards are "Oversized".
 # sports cards are always Standard, so they get no size choice
 SIZES_BY_CATEGORY = {
     'Magic': ['Standard', 'Oversized'],
-    'Pokémon': ['Standard'],  # TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
+    'Pokémon': ['Standard', 'Modern Jumbo', 'Vintage Jumbo'],  # TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
     'Sports': ['Standard'],
     'Other': ['Standard'],   
 }
@@ -32,6 +32,8 @@ def sizes_for(category):
 SIZE_INFO = {
     'Standard': 'Tournament legal',
     'Oversized': 'Not tournament legal',
+    'Modern Jumbo': 'Not tournament legal',
+    'Vintage Jumbo': 'Not tournament legal',
     # TODO (Pokémon): add 'Modern Jumbo' and 'Vintage Jumbo' (both not tournament legal)
 }
 SPORTS = ['Baseball', 'Basketball', 'Football', 'Hockey', 'Soccer']
