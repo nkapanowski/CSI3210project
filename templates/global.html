@@ -5,131 +5,160 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}TopDeck{% endblock %}</title>
-
-  <!-- use the saved theme (light or dark) before the page draws, so it doesn't flash -->
-  <script>
-    try {
-      if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
-    } catch (e) {}
-  </script>
-
+  <!-- use the saved theme before the page draws, so it doesn't flash -->
+  <script>try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='global.css') }}">
-  <!-- each page gets its own CSS here -->
   {% block styles %}{% endblock %}
 </head>
 <body>
-
   <header>
     <a href="{{ url_for('pages.home') }}" class="logo">TopDeck</a>
-
     <nav>
       <a href="{{ url_for('pages.home') }}">Home</a>
       <a href="{{ url_for('pages.browse') }}">Browse</a>
       <a href="{{ url_for('polls.polls_page') }}">Polls</a>
       <a href="{{ url_for('cards.add_card') }}">Add a Card</a>
     </nav>
-
     <div class="header-right">
-      <!-- switches between dark and light, light is easier to see on a projector -->
-      <button type="button" class="theme-btn" id="theme-btn">☀ Light</button>
-
-      <!-- "Hi, name" when signed in, otherwise a sign-in button -->
+      <button type="button" class="theme-btn" id="theme-btn">☾ Dark</button>
       {% if current_user %}
-        <span class="user-menu">Hi, {{ current_user }} · <a href="{{ url_for('auth.signout') }}">Sign out</a></span>
+        <span class="user-menu">Hi, {{ session.get('display_name') or current_user }} · <a href="{{ url_for('auth.signout') }}">Sign out</a></span>
       {% else %}
         <a href="{{ url_for('auth.signin', next=request.full_path) }}" class="btn btn-secondary signin-link">Sign in</a>
       {% endif %}
     </div>
   </header>
 
-  <!-- each page's content goes here -->
-  <main>
-    {% block content %}{% endblock %}
-  </main>
+  <main>{% block content %}{% endblock %}</main>
 
   {% if not current_user %}
-  <!-- sign-in pop-up -->
-  <dialog id="signin-dialog" class="signin-dialog">
-    <form method="post" action="{{ url_for('auth.signin', next=request.full_path) }}" class="stack-form" id="signin-form">
+  <dialog id="signin-dialog" class="signin-dialog" data-firebase='{{ firebase_config | tojson }}' data-endpoint="{{ url_for('auth.signin_token') }}">
+    <div class="stack-form">
       <h2>Sign in</h2>
-      <p class="card-meta">Just a name and email, so your ratings count once.</p>
-
-      <label>Username
-        <input type="text" name="username" required autofocus>
-      </label>
-      <label>Email
-        <input type="email" name="email" required>
-      </label>
-
-      <button type="submit" class="btn btn-primary">Sign in</button>
+      <form class="stack-form" id="signin-form">
+        <label>Email <input type="email" name="email" autocomplete="email" required></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password" minlength="6" required></label>
+        <p class="form-error" id="signin-error" hidden></p>
+        <button type="submit" class="btn btn-primary" id="signin-submit">Sign in</button>
+        <button type="button" class="link-button" id="create-account">New here? Create an account</button>
+      </form>
+      <button type="button" class="btn btn-google" id="google-signin">Sign in with Google</button>
       <button type="button" class="dialog-close" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
-    </form>
+    </div>
   </dialog>
 
-  <script>
-    const signinDialog = document.getElementById('signin-dialog');
-    const signinForm = document.getElementById('signin-form');
+  <!-- Sign in with Google, using Firebase -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 
-    // any "Sign in" link opens the pop-up instead of leaving the page
-    document.querySelectorAll('.signin-link').forEach(link => {
-      link.addEventListener('click', event => {
-        event.preventDefault();
-        signinForm.action = link.href;  // keeps user on same page after signing in
-        signinDialog.showModal();
-      });
+    const dialog = document.getElementById('signin-dialog');
+    const button = document.getElementById('google-signin');
+    const form = document.getElementById('signin-form');
+    const errorText = document.getElementById('signin-error');
+    const auth = getAuth(initializeApp(JSON.parse(dialog.dataset.firebase)));
+    let next = location.pathname + location.search.replace(/[?&]signin=1/, '');  // page to return to
+
+    // "Sign in" links open the pop-up; ?signin=1 opens it on arrival
+    document.querySelectorAll('.signin-link').forEach(link => link.addEventListener('click', e => {
+      e.preventDefault();
+      next = new URL(link.href).searchParams.get('next') || next;
+      dialog.showModal();
+    }));
+    if (new URLSearchParams(location.search).has('signin')) dialog.showModal();
+
+    const buttons = dialog.querySelectorAll('button:not(.dialog-close)');
+    const busy = on => buttons.forEach(b => b.disabled = on);
+    function showError(message) {
+      errorText.textContent = message;
+      errorText.hidden = false;
+      busy(false);
+    }
+
+    // Firebase's error codes, in plain words
+    const messages = {
+      'auth/invalid-credential': 'Wrong email or password. New here? Create an account below.',
+      'auth/wrong-password': 'Wrong email or password.',
+      'auth/user-not-found': 'No account with that email. Create one below.',
+      'auth/email-already-in-use': 'That email already has an account. Sign in instead.',
+      'auth/weak-password': 'Password needs at least 6 characters.',
+      'auth/invalid-email': 'Enter a valid email.',
+    };
+
+    // runs a Firebase sign-in, then sends Firebase's token to TopDeck, which checks it and signs them in
+    async function signIn(firebaseSignIn) {
+      busy(true);
+      errorText.hidden = true;
+      try {
+        const token = await (await firebaseSignIn()).user.getIdToken();
+        const response = await fetch(dialog.dataset.endpoint, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, next }),
+        });
+        const answer = await response.json();
+        await signOut(auth);  // TopDeck keeps them signed in, not Firebase
+        if (!response.ok) return showError(answer.error || 'Sign-in failed. Please try again.');
+        location.href = answer.next;
+      } catch (error) {
+        if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return busy(false);
+        console.log('Sign-in error:', error);
+        showError(messages[error.code] || "Couldn't sign in. Please try again.");
+      }
+    }
+
+    // "Create an account" switches the pop-up between signing in and making a new account
+    let creating = false;
+    const toggle = document.getElementById('create-account');
+    toggle.addEventListener('click', () => {
+      creating = !creating;
+      dialog.querySelector('h2').textContent = creating ? 'Create account' : 'Sign in';
+      document.getElementById('signin-submit').textContent = creating ? 'Create account' : 'Sign in';
+      toggle.textContent = creating ? 'Have an account? Sign in' : 'New here? Create an account';
+      form.password.autocomplete = creating ? 'new-password' : 'current-password';
+      errorText.hidden = true;
     });
 
-    // open automatically if sent here to sign in 
-    if (new URLSearchParams(location.search).has('signin')) signinDialog.showModal();
+    // email and password: makes the account or signs in, depending on the mode
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const firebaseSignIn = creating ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+      signIn(() => firebaseSignIn(auth, form.email.value, form.password.value));
+    });
+
+    // Google: its own window handles the password and 2-step verification
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });  // show the account picker
+    button.addEventListener('click', () => signIn(() => signInWithPopup(auth, provider)));
   </script>
   {% endif %}
 
-  <footer>
-    <p>TopDeck · CSI 3210 · Fall 2026</p>
-  </footer>
+  <footer><p>TopDeck · CSI 3210 · Fall 2026</p></footer>
 
   <script>
     // light / dark button
-    const themeButton = document.getElementById('theme-btn');
-    function showThemeLabel() {
-      const isLight = document.documentElement.dataset.theme === 'light';
-      themeButton.textContent = isLight ? '☾ Dark' : '☀ Light';
-    }
+    const root = document.documentElement, themeButton = document.getElementById('theme-btn');
+    const showThemeLabel = () => themeButton.textContent = root.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark';
     themeButton.addEventListener('click', () => {
-      const isLight = document.documentElement.dataset.theme === 'light';
-      if (isLight) {
-        delete document.documentElement.dataset.theme;
-      } else {
-        document.documentElement.dataset.theme = 'light';
-      }
-      try { localStorage.setItem('theme', isLight ? 'dark' : 'light'); } catch (e) {}
+      const isDark = root.dataset.theme === 'dark';
+      isDark ? delete root.dataset.theme : root.dataset.theme = 'dark';
+      try { localStorage.setItem('theme', isDark ? 'light' : 'dark'); } catch (e) {}
       showThemeLabel();
     });
     showThemeLabel();
 
-    // sideways cards (wider than tall) get the "landscape" shape
-    function checkShape(img) {
-      img.classList.toggle('landscape', img.naturalWidth > img.naturalHeight);
-    }
-    // a picture that won't load (like a sports card with no picture) becomes the letter placeholder
+    // sideways cards get the "landscape" shape; pictures that won't load become the letter placeholder
+    const checkShape = img => img.classList.toggle('landscape', img.naturalWidth > img.naturalHeight);
     function showLetter(img) {
       const letter = document.createElement('div');
       letter.className = img.classList.contains('card-art-large') ? 'card-art card-art-large' : 'card-art';
       letter.textContent = (img.alt || '?')[0];
       img.replaceWith(letter);
     }
-
     document.querySelectorAll('img.card-img').forEach(img => {
       img.addEventListener('load', () => checkShape(img));  // also runs after flipping a card
-      if (img.classList.contains('card-back')) return;  // the card page handles a missing back itself
+      if (img.classList.contains('card-back')) return;      // the card page handles a missing back itself
       img.addEventListener('error', () => showLetter(img));
-      if (img.complete && img.naturalWidth === 0) {
-        showLetter(img);      // already failed before this script ran
-      } else if (img.complete) {
-        checkShape(img);
-      }
+      if (img.complete) img.naturalWidth === 0 ? showLetter(img) : checkShape(img);
     });
   </script>
-
 </body>
 </html>
