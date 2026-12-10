@@ -36,8 +36,15 @@ def browse():
     # not just the ones already in the deck
     if search:
         try:
-            ai_cards, suggestions, notes = ai_search(search)
+            ai_cards, suggestions, notes = ai_search(search, size)
             used_ai = True
+            # keep only the picked category (and sport), like Pokémon only
+            if category:
+                ai_cards = [c for c in ai_cards if c['category'] == category]
+                suggestions = [s for s in suggestions if s['category'] == category]
+            if subcategory:
+                ai_cards = [c for c in ai_cards if c['subcategory'] == subcategory]
+                suggestions = [s for s in suggestions if s['subcategory'] == subcategory]
             found_categories |= {c['category'] for c in ai_cards + suggestions}
             # deck cards that matched by name come first, then the ones Claude found
             shown = [c['id'] for c in cards]
@@ -79,8 +86,9 @@ def browse():
                            reported=request.args.get('reported'))
 
 
-def ai_search(search):
+def ai_search(search, size=None):
     """Asks Claude which cards the user means, then gets each card's real printings.
+    size is the size filter they clicked (like Modern Jumbo), used as if they typed it.
     Returns (cards already in the deck, new cards to suggest, notes for the page).
     Nothing is saved here. New cards are only saved when the user clicks Add to TopDeck."""
     in_deck = []
@@ -89,7 +97,23 @@ def ai_search(search):
     looked_up = []     # card names already looked up, in case Claude lists one twice
     notes = []
 
-    for found in insights.find_cards(search):
+    # Claude's picks, then any Magic cards Scryfall finds for the exact words typed,
+    # so new cards Claude doesn't know about (Sonic, Secret Lair...) are never left out
+    found_cards = insights.find_cards(search)
+    for name in sources.magic_names(search):
+        found_cards.append({'name': name, 'category': 'Magic', 'subcategory': None, 'set_or_year': '',
+                            'reason': 'Found on Scryfall', 'wanted_set': '', 'wanted_year': '',
+                            'wanted_number': '', 'size': 'Any', 'team': '', 'position': ''})
+
+    for found in found_cards:
+        found = sources.check_search(found, search)  # card number, size words, short set names
+
+        # a big size filter (Oversized, Modern Jumbo, Vintage Jumbo) works like typing "jumbo"
+        if size and size != 'Standard' and size in db.sizes_for(found['category']):
+            if found['category'] == 'Pokémon':
+                found['size'] = size        # Modern Jumbo or Vintage Jumbo
+            else:
+                found['size'] = 'Jumbo'     # Magic's big cards
         name_key = (found['name'].lower(), found['category'])
         if name_key in looked_up:
             continue
@@ -100,7 +124,10 @@ def ai_search(search):
         # asked for a big Magic card but there isn't one
         if found.get('size') == 'Jumbo' and found['category'] == 'Magic' and printings \
                 and all(p['size'] == 'Standard' for p in printings):
-            notes.append(f'There\'s no oversized {found["name"]}, so these are its regular printings.')
+            if size:  # the Oversized filter is on, so the regular printings get filtered out
+                notes.append(f'There\'s no oversized {found["name"]}.')
+            else:
+                notes.append(f'There\'s no oversized {found["name"]}, so these are its regular printings.')
 
         for card in printings:
             key = (card['external_id'] or card['name'], card['size'])

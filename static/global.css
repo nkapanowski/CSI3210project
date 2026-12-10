@@ -7,39 +7,51 @@ Typography: bold display font for headings, clean body font */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 /* CHANGE 2 — 
-Color palette: dark "card table" navy + gold accent (like a holo card) */
+Color palette: eucalyptus green + gold, light by default (easy to see on a projector) */
 :root {
-  --bg:        #0f172a;
-  --surface:   #1e293b;
-  --border:    #334155;
-  --text:      #f1f5f9;
-  --muted:     #94a3b8;
-  --gold:      #f5b301;
-  --gold-dark: #d99a00;
-  --good:      #4ade80;
+  --bg:            #eef3ee;   /* sage page */
+  --surface:       #ffffff;   /* cards, pop-up, inputs */
+  --border:        #c9d6cb;
+  --text:          #14281d;   /* dark green text */
+  --muted:         #4a5d50;
+  --gold:          #d4a017;   /* gold buttons, borders, highlights */
+  --gold-dark:     #b8890f;   /* gold button hover */
+  --gold-text:     #8a6500;   /* gold used as text (darker so it's readable on light) */
+  --on-gold:       #14281d;   /* text on gold buttons */
+  --header:        #2f5d4a;   /* eucalyptus header */
+  --header-text:   #f3ebd3;
+  --header-accent: #e9bf4f;   /* logo + header hover */
+  --good:          #15803d;
+  --error:         #b91c1c;
 }
 
-/* light theme: easier to see on a projector. the Light/Dark button in the header switches it */
-:root[data-theme="light"] {
-  --bg:        #f8fafc;
-  --surface:   #ffffff;
-  --border:    #cbd5e1;
-  --text:      #0f172a;
-  --muted:     #475569;
-  --gold:      #b7791f;
-  --gold-dark: #975a16;
-  --good:      #15803d;
+/* dark green theme: the Light/Dark button in the header switches it */
+:root[data-theme="dark"] {
+  --bg:            #173d2e;   /* deep eucalyptus page */
+  --surface:       #21503d;   /* cards, pop-up, inputs */
+  --border:        #3b6e58;
+  --text:          #f0f5ef;
+  --muted:         #b9cdbf;
+  --gold:          #e0b22e;
+  --gold-dark:     #c99a1a;
+  --gold-text:     #ecc552;
+  --on-gold:       #10201a;
+  --header:        #0f2c21;   /* darkest green header */
+  --header-text:   #e6ede7;
+  --header-accent: #e9bf4f;
+  --good:          #86efac;
+  --error:         #fca5a5;
 }
 
 body   { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
 
-header { background: var(--surface); color: var(--text); padding: 1rem 2rem;
+header { background: var(--header); color: var(--header-text); padding: 1rem 2rem;
          display: flex; justify-content: space-between; align-items: center;
          border-bottom: 3px solid var(--gold); position: sticky; top: 0; z-index: 10; }
-header a { color: var(--muted); text-decoration: none; font-size: 0.95rem; font-weight: 500; }
-header a:hover { color: var(--gold); }
+header a { color: var(--header-text); text-decoration: none; font-size: 0.95rem; font-weight: 500; }
+header a:hover { color: var(--header-accent); }
 
-.logo { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 1px; color: var(--gold) !important; }
+.logo { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 1px; color: var(--header-accent) !important; }
 
 nav { display: flex; gap: 2rem; }
 
@@ -59,13 +71,15 @@ Component style: dark cards that lift on hover */
 .btn { display: inline-block; padding: 0.75rem 1.6rem; border-radius: 8px;
        font-size: 1rem; font-weight: 700; cursor: pointer; text-decoration: none;
        border: none; min-width: 44px; min-height: 44px; }
-.btn-primary  { background: var(--gold); color: #0f172a; }
+.btn-primary  { background: var(--gold); color: var(--on-gold); }
 .btn-primary:hover { background: var(--gold-dark); }
 .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
-.btn-secondary:hover { border-color: var(--gold); color: var(--gold); }
+.btn-secondary:hover { border-color: var(--gold); color: var(--gold-text); }
+header .btn-secondary { color: var(--header-text); border-color: var(--header-text); }
+header .btn-secondary:hover { color: var(--header-accent); border-color: var(--header-accent); }
 
 .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 4px;
-         font-size: 0.78rem; font-weight: 600; background: rgba(245, 179, 1, 0.15); color: var(--gold); }
+         font-size: 0.78rem; font-weight: 600; background: rgba(212, 160, 23, 0.18); color: var(--gold-text); }
 
 .uid { font-size: 0.72rem; color: var(--muted); margin-top: 0.3rem; }
 
@@ -73,7 +87,7 @@ Component style: dark cards that lift on hover */
 .step-bar span { flex: 1; padding: 0.4rem 0.8rem; font-size: 0.78rem; font-weight: 600;
                  background: var(--surface); color: var(--muted); text-align: center;
                  border-right: 2px solid var(--bg); }
-.step-bar span.active { background: var(--gold); color: #0f172a; }
+.step-bar span.active { background: var(--gold); color: var(--on-gold); }
 .step-bar span.done   { background: #16a34a; color: #fff; }
 
 footer { text-align: center; padding: 2rem; font-size: 0.85rem; color: var(--muted);
@@ -94,20 +108,20 @@ footer { text-align: center; padding: 2rem; font-size: 0.85rem; color: var(--mut
 .card-art { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 7;
             border-radius: 8px; background: linear-gradient(135deg, var(--border), var(--surface));
             border: 1px solid var(--border); font-family: 'Bebas Neue', sans-serif;
-            font-size: 3.5rem; color: var(--gold); }
+            font-size: 3.5rem; color: var(--gold-text); }
 
 .card-meta { color: var(--muted); font-size: 0.9rem; }
-.rating { color: var(--gold); font-weight: 700; margin-top: 0.4rem; }
+.rating { color: var(--gold-text); font-weight: 700; margin-top: 0.4rem; }
 .rating span { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
 .empty { color: var(--muted); margin-top: 2rem; }
 .notice { color: var(--good); font-weight: 600; margin-bottom: 1rem; }
-.user-menu { color: var(--muted); font-size: 0.9rem; }
+.user-menu { color: var(--header-text); font-size: 0.9rem; }
 
 /* right side of the header: theme button + sign in */
 .header-right { display: flex; align-items: center; gap: 1rem; }
-.theme-btn { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 8px;
+.theme-btn { background: none; border: 1px solid var(--header-text); color: var(--header-text); border-radius: 8px;
              padding: 0.45rem 0.8rem; font-size: 0.85rem; cursor: pointer; min-height: 36px; }
-.theme-btn:hover { border-color: var(--gold); color: var(--gold); }
+.theme-btn:hover { border-color: var(--header-accent); color: var(--header-accent); }
 
 /* forms (sign-in pop-up and Add a Card) */
 .stack-form { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
@@ -121,12 +135,14 @@ footer { text-align: center; padding: 2rem; font-size: 0.85rem; color: var(--mut
 /* sign-in pop-up */
 .signin-dialog { margin: auto; width: min(420px, calc(100% - 2rem)); padding: 2rem; border-radius: 12px;
                  background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.signin-dialog::backdrop { background: rgba(2, 6, 23, 0.7); }
+.signin-dialog::backdrop { background: rgba(16, 32, 26, 0.6); }
 .signin-dialog .stack-form { margin-top: 0; position: relative; }
 .signin-dialog h2 { margin-bottom: 0; }
+.btn-google { background: #2f5d4a; color: #f3ebd3; border: 1px solid #4f8a70; }   /* eucalyptus green from the light theme */
+.btn-google:hover { background: #244a3a; }
 .dialog-close { position: absolute; top: -1rem; right: -0.75rem; background: none; border: none;
                 color: var(--muted); font-size: 1.6rem; cursor: pointer; line-height: 1; }
-.dialog-close:hover { color: var(--gold); }
+.dialog-close:hover { color: var(--gold-text); }
 
 /* phone-size screens */
 @media (max-width: 700px) {
@@ -135,3 +151,10 @@ footer { text-align: center; padding: 2rem; font-size: 0.85rem; color: var(--mut
   h1 { font-size: 2.5rem; }
   .search { flex-direction: column; }
 }
+
+.form-error { color: var(--error); font-weight: 600; }
+
+.signin-or { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 0.5rem 0 0; }
+.link-button { background: none; border: none; color: var(--muted); text-decoration: underline;
+               cursor: pointer; font-size: 0.85rem; padding: 0; }
+.link-button:hover { color: var(--gold-text); }

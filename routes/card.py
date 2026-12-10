@@ -1,5 +1,4 @@
 # card page and everything you can do to a card:
-# card page and everything you can do to a card:
 # rate it, add it to the deck, get a TopDeck Insight, or add a new card
 
 import os
@@ -70,6 +69,26 @@ def split_set_year(set_or_year):
     return ' '.join(rest).strip(' ·'), match.group(1)
 
 
+def main_rows(card, saved):
+    """The rows every card shows, whatever the hobby: Set, Year, Card number, Rarity / Parallel.
+    'Unknown' when we don't have it."""
+    text = card['set_or_year'] or ''           # like 'Alpha (1993) · #232'
+    number = None
+    if ' · #' in text:
+        text, number = text.rsplit(' · #', 1)  # 'Alpha (1993)', '232'
+    text, year = split_set_year(text)           # 'Alpha', '1993'
+
+    if number:
+        number = '#' + number
+    elif card['source'] in ('scryfall', 'tcgdex', 'cardsight'):
+        number = 'Unnumbered'                   # the API has the card, it just has no number
+
+    return [['Set', text or 'Unknown'],
+            ['Year', year or saved.get('Year') or 'Unknown'],
+            ['Card number', number or 'Unknown'],
+            ['Rarity / Parallel', saved.get('Rarity') or 'Unknown']]
+
+
 def back_image(card):
     """The picture for the back of a card, or None if it can't flip.
     Only Magic flips: Scryfall has every card's back (its other face, or its printed back).
@@ -77,6 +96,43 @@ def back_image(card):
     if card['category'] == 'Magic' and card['back_image_url']:
         return card['back_image_url']
     return None
+
+
+def card_rows(card):
+    """The rows on a card's page: Set, Year, Card number, Rarity / Parallel, then its hobby's own rows.
+    Returns (rows, the kind of big Magic card or None, whether Team/Position came from AI)."""
+    details = db.get_details(card)
+    # Magic mana cost in plain words: {2}{U}{U} -> 2 · Blue · Blue (4 total)
+    details = [[label, readable_mana(value) if label == 'Mana cost' else value] for label, value in details]
+    saved = dict(details)
+    team_from_ai = False
+
+    # the kind of big Magic card (Planechase, Commander display...) goes on the Size line instead
+    size_kind = saved.get('Oversized type')
+
+    # after the main rows, each hobby's own rows
+    if card['category'] == 'Sports':
+        # Sport, Team, Position. CardSight's are loaded live (its terms), or what Claude found
+        live = {}
+        if card['source'] == 'cardsight' and card['external_id']:
+            live = sources.sports_details(card['external_id'])
+        if live.get('Rarity'):
+            saved['Rarity'] = live['Rarity']
+        extra_rows = [['Sport', card['subcategory'] or 'Unknown']]
+        for label in ['Team', 'Position']:
+            if live.get(label):
+                extra_rows.append([label, live[label]])
+            elif saved.get(label):
+                extra_rows.append([label, saved[label]])
+                team_from_ai = True
+            else:
+                extra_rows.append([label, 'Unknown'])
+    else:
+        # Magic: type, mana cost, artist. Pokémon: HP, type, stage, illustrator
+        extra_rows = [[label, value] for label, value in details
+                      if label not in ('Year', 'Rarity', 'Oversized type')]
+
+    return main_rows(card, saved) + extra_rows, size_kind, team_from_ai
 
 
 @cards.route('/card/<int:card_id>')
@@ -99,42 +155,13 @@ def card(card_id):
     if session.get('back_to') and session['back_to'][0].startswith('/'):
         back_url, back_label = session['back_to']
 
-    details = db.get_details(card)
-    # Magic mana cost in plain words: {2}{U}{U} -> 2 · Blue · Blue (4 total)
-    details = [[label, readable_mana(value) if label == 'Mana cost' else value] for label, value in details]
-    set_text = card['set_or_year']
-    team_from_ai = False
-
-    # the kind of big Magic card (Planechase, Commander display...) goes on the Size line instead
-    size_kind = None
-    for label, value in details:
-        if label == 'Oversized type':
-            size_kind = value
-    details = [d for d in details if d[0] != 'Oversized type']
-
-    # sports cards always show the same rows: Set, Year, Team, Position
-    if card['category'] == 'Sports':
-        set_text, year = split_set_year(card['set_or_year'])
-        saved = dict(details)                   # what Claude found when the card was added
-        live = {}
-        if card['source'] == 'cardsight' and card['external_id']:
-            live = sources.sports_details(card['external_id'])   # loaded live (CardSight's terms)
-        details = [['Year', year or 'Unknown']]
-        for label in ['Team', 'Position']:
-            if live.get(label):
-                details.append([label, live[label]])
-            elif saved.get(label):
-                details.append([label, saved[label]])
-                team_from_ai = True
-            else:
-                details.append([label, 'Unknown'])
-        set_text = set_text or 'Unknown'
+    details, size_kind, team_from_ai = card_rows(card)
 
     return render_template('card.html', card=card, my_rating=my_rating, back_image=back_image(card),
                            size_info=db.SIZE_INFO.get(card['size'], ''), size_kind=size_kind,
-                           details=details, set_text=set_text, team_from_ai=team_from_ai,
+                           details=details, team_from_ai=team_from_ai,
                            back_url=back_url, back_label=back_label,
-                           insight=insights.get_insight(card_id),
+                           insight=card['insight_text'],
                            # these come from the redirects below, to show a message
                            just_rated=request.args.get('rated'),
                            just_added=request.args.get('added'),
@@ -239,11 +266,17 @@ def insight(card_id):
     card = db.get_card(card_id)
     if card is None:
         abort(404)
-    try:
-        text, was_new = insights.generate_insight(card)
-    except Exception as error:  # e.g. bad API key or no internet
-        print('TopDeck Insight failed:', error)
-        return redirect(url_for('cards.card', card_id=card_id, insight_error=1))
+    # already saved: nothing to ask Claude
+    was_new = not card['insight_text']
+    if was_new:
+        rows, size_kind, team_from_ai = card_rows(card)
+        rows.append(['Size', card['size']])
+        try:
+            text = insights.generate_insight(card, rows)
+        except Exception as error:  # e.g. bad API key or no internet
+            print('TopDeck Insight failed:', error)
+            return redirect(url_for('cards.card', card_id=card_id, insight_error=1))
+        db.save_insight(card_id, text)  # saved, so the next click shows it right away
 
     track('insight_viewed', card_id=card_id, card_name=card['name'], newly_generated=was_new)
     return redirect(url_for('cards.card', card_id=card_id))

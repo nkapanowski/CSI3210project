@@ -71,11 +71,38 @@ def magic_card(card):
     }
 
 
-def magic_printings(name):
-    """Every printing of a Magic card, newest first. [] if no card has that name."""
+# added to the Scryfall search when they want a big card: oversized cards and the big side-game cards
+BIG_MAGIC = ' (is:oversized or t:plane or t:phenomenon or t:scheme or t:vanguard)'
+
+
+# Scryfall results that aren't real cards to rate (art cards, tokens, emblems)
+NOT_CARDS = {'art_series', 'token', 'double_faced_token', 'emblem'}
+
+
+def magic_names(search):
+    """Magic card names Scryfall finds for the search exactly as typed. This catches new cards
+    Claude may not know yet, like crossovers (Sonic, Fallout) and Secret Lair drops. [] if none."""
+    words = ' '.join(w for w in search.split() if w.lower() not in ('jumbo', 'oversized'))
+    if not words:
+        return []
+    try:
+        r = requests.get('https://api.scryfall.com/cards/search',
+                         params={'q': words, 'include_extras': 'true'}, headers=HEADERS, timeout=TIMEOUT)
+    except requests.RequestException:
+        return []
+    if r.status_code != 200:
+        return []  # 404 means no Magic card matches, like a Pokémon search
+    names = [c['name'] for c in r.json().get('data', []) if c.get('layout') not in NOT_CARDS]
+    return names[:6]
+
+
+def magic_printings(name, big=False):
+    """Every printing of a Magic card, newest first. [] if no card has that name.
+    big=True: only its oversized printings ([] if it has none)."""
     url = 'https://api.scryfall.com/cards/search'
+    extra = BIG_MAGIC if big else ''
     # include_extras: also find oversized and side-game cards (planes, schemes, Vanguard)
-    params = {'q': '!"' + name + '"', 'unique': 'prints', 'order': 'released', 'dir': 'desc',
+    params = {'q': '!"' + name + '"' + extra, 'unique': 'prints', 'order': 'released', 'dir': 'desc',
               'include_extras': 'true'}
     r = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
 
@@ -85,7 +112,7 @@ def magic_printings(name):
                              headers=HEADERS, timeout=TIMEOUT)
         if fixed.status_code != 200:
             return []
-        params['q'] = '!"' + fixed.json()['name'] + '"'
+        params['q'] = '!"' + fixed.json()['name'] + '"' + extra
         r = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
 
     if r.status_code != 200:
@@ -248,7 +275,7 @@ def sports_printings(found):
 
 
 def sports_details(card_id):
-    """A sports card's team and position from CardSight, like {'Team': 'Chicago Bulls', 'Position': 'Guard'}.
+    """A sports card's team, position, and parallel from CardSight, like {'Team': 'Chicago Bulls', 'Position': 'Guard'}.
     Only what CardSight has: {} if it has neither."""
     if not CARDSIGHT_KEY:
         return {}
@@ -270,6 +297,8 @@ def sports_details(card_id):
             details['Team'] = field['value']
         elif 'POSITION' in key and field.get('value'):
             details['Position'] = field['value']
+        elif ('PARALLEL' in key or 'RARITY' in key) and field.get('value'):
+            details['Rarity'] = field['value']
     remember(('details', card_id), details)
     return details
 
@@ -320,13 +349,26 @@ def magic_details(card_id):
     return [d for d in details if d[1]]  # skip empty ones
 
 
+def pokemon_year(set_id):
+    """The year a Pokémon set came out, like '1999'. '' if TCGdex doesn't say."""
+    if not set_id:
+        return ''
+    r = requests.get('https://api.tcgdex.net/v2/en/sets/' + set_id, headers=HEADERS, timeout=TIMEOUT)
+    if r.status_code != 200:
+        return ''
+    return (r.json().get('releaseDate') or '')[:4]
+
+
 def pokemon_details(card_id):
-    """HP, type, stage, rarity, and illustrator from TCGdex."""
+    """Year, HP, type, stage, rarity, and illustrator from TCGdex."""
     r = requests.get('https://api.tcgdex.net/v2/en/cards/' + card_id, headers=HEADERS, timeout=TIMEOUT)
     if r.status_code != 200:
         return []
     card = r.json()
-    details = [['HP', card.get('hp')],
+    # the card itself has no year, so it comes from its set
+    year = pokemon_year((card.get('set') or {}).get('id', ''))
+    details = [['Year', year],
+               ['HP', card.get('hp')],
                ['Type', ', '.join(card.get('types') or [])],
                ['Stage', card.get('stage')],
                ['Rarity', card.get('rarity')],
@@ -373,35 +415,94 @@ def claude_sports_details(card):
 
 ###---- matching what the user asked for ----###
 
+# size words in a search are a filter, not part of the card's name
+SIZE_WORDS = ['jumbo', 'oversized']
+
+# short set names people type, and the real set name
+SET_SHORTHAND = {
+    'Pokémon': {'base': 'Base Set'},
+    'Magic': {'alpha': 'Limited Edition Alpha', 'beta': 'Limited Edition Beta',
+              'unlimited': 'Unlimited Edition', 'revised': 'Revised Edition'},
+}
+
+
+def clean_number(number):
+    """Card numbers the same way every time: '4/102' -> '4', '#004' -> '4', 'XY29' -> 'xy29'."""
+    return (number or '').split('/')[0].strip().lstrip('#').lstrip('0').lower()
+
+
+def check_search(found, search):
+    """Double-checks what Claude found against the words the user typed:
+    the card number, size words, and short set names."""
+    text = search.lower()
+
+    # Claude sometimes picks a set, year, or number from past searches even when the user didn't type one.
+    # only keep the ones that are really in the search, or they hide every other printing
+    set_words = [w for w in (found.get('wanted_set') or '').lower().split() if len(w) > 2]
+    if not any(w in text for w in set_words):
+        found['wanted_set'] = ''
+    if found.get('wanted_year') and found['wanted_year'] not in text:
+        found['wanted_year'] = ''
+    if found.get('wanted_number') and clean_number(found['wanted_number']) not in text:
+        found['wanted_number'] = ''
+
+    # card number: "#4" or "#XY29", or "4/102" (not for sports, where "/99" is a print run)
+    if not found.get('wanted_number'):
+        number = re.search(r'#\s*(\w+)', search)
+        if not number and found['category'] != 'Sports':
+            number = re.search(r'\b(\w*\d+)\s*/\s*\d+', search)
+        if number:
+            found['wanted_number'] = number.group(1)
+
+    # "jumbo" or "oversized" means a big card, unless it's part of the card's real name (like Jumbo Imp)
+    for word in SIZE_WORDS:
+        if word in search.lower() and word not in found['name'].lower() and 'Jumbo' not in (found.get('size') or ''):
+            found['size'] = 'Jumbo'
+
+    # "base" -> "Base Set"
+    shorthand = SET_SHORTHAND.get(found['category'], {})
+    wanted_set = (found.get('wanted_set') or '').lower()
+    if wanted_set in shorthand:
+        found['wanted_set'] = shorthand[wanted_set]
+    return found
+
+
 def matches(printing, wanted):
     """True if the printing fits the set, year, and number the user typed (if they typed any)."""
     want_set = (wanted.get('wanted_set') or '').lower()
     want_year = wanted.get('wanted_year') or ''
-    # "4/102" -> "4", and "004" -> "4"
-    want_number = (wanted.get('wanted_number') or '').split('/')[0].lstrip('0').lower()
+    want_number = clean_number(wanted.get('wanted_number'))
 
     if want_set and want_set not in printing['set_name'].lower():
         return False
     if want_year and printing['year'] and printing['year'] != want_year:
         return False
-    if want_number and printing['number'].lstrip('0').lower() != want_number:
+    if want_number and clean_number(printing['number']) != want_number:
         return False
     return True
 
 
-def pokemon_jumbo_size(found):
-    """Choose a Pokémon jumbo size based on the year the user searched for."""
-    year = found.get('wanted_year')
+def best_first(printing, wanted):
+    """Sorts printings: exact card number first, then exact name, then set name, then ones with a picture."""
+    want_number = clean_number(wanted.get('wanted_number'))
+    want_set = (wanted.get('wanted_set') or '').lower()
+    number_match = bool(want_number) and clean_number(printing['number']) == want_number
+    name_match = printing['name'].lower() == wanted['name'].lower()
+    set_match = bool(want_set) and want_set in printing['set_name'].lower()
+    # False sorts before True, so each "not" puts the matches first
+    return (not number_match, not name_match, not set_match, printing['image_url'] is None)
 
-    try:
-        year = int(year)
-    except (TypeError, ValueError):
-        year = None
 
-    if year is not None and year < 2020:
-        return 'Vintage Jumbo'
+# Pokémon sets from 2020 on: Sword & Shield, Scarlet & Violet, Mega Evolution, and a few specials.
+# TCGdex doesn't give a year for each card, but the set id starts with these, like 'swsh1-25'
+MODERN_POKEMON_SETS = ('swsh', 'sv', 'me', 'cel25', 'pgo')
 
-    return 'Modern Jumbo'
+
+def pokemon_jumbo_size(card_id):
+    """Modern Jumbo for cards from 2020 on, Vintage Jumbo for older ones."""
+    if card_id and card_id.lower().startswith(MODERN_POKEMON_SETS):
+        return 'Modern Jumbo'
+    return 'Vintage Jumbo'
 
 
 def find_printings(found):
@@ -409,7 +510,11 @@ def find_printings(found):
     Returns (the printings, how many there are)."""
     try:
         if found['category'] == 'Magic':
-            printings = magic_printings(found['name'])
+            printings = []
+            if 'Jumbo' in (found.get('size') or ''):
+                printings = magic_printings(found['name'], big=True)
+            if not printings:  # not asked for, or there's no big one
+                printings = magic_printings(found['name'])
         elif found['category'] == 'Pokémon':
             printings = pokemon_printings(found['name'])
         elif found['category'] == 'Sports':
@@ -426,10 +531,13 @@ def find_printings(found):
         card = dict(found)
 
         size = 'Standard'
-        if found.get('category') == 'Pokémon' and found.get('size') == 'Jumbo':
-            size = pokemon_jumbo_size(found)
+        if found.get('category') == 'Pokémon' and 'Jumbo' in (found.get('size') or ''):
+            size = found['size']
+            if size == 'Jumbo':  # they didn't say vintage or modern: go by the year
+                year = found.get('wanted_year') or ''
+                size = 'Vintage Jumbo' if year.isdigit() and int(year) < 2020 else 'Modern Jumbo'
         card.update({'image_url': None, 'back_image_url': None, 'source': 'ai', 'external_id': None,
-                     'size': size})  # TODO (Pokémon): pick a jumbo size here when the search asks for jumbo
+                     'size': size})
         return [card], 1
 
     # the API has no card with this name, so Claude probably got it wrong: skip it
@@ -441,16 +549,20 @@ def find_printings(found):
         matching = printings  # nothing fit the set/number they typed, so show them all to pick from
 
     # they asked for a big card (jumbo, oversized...)
-    if found.get('size') == 'Jumbo':
+    if 'Jumbo' in (found.get('size') or ''):
         if found.get('category') == 'Pokémon':
-            size = pokemon_jumbo_size(found)
-
+            # each printing gets the jumbo size for its own set
             for p in matching:
-                p['size'] = size
+                p['size'] = pokemon_jumbo_size(p['external_id'])
+            # they asked for Vintage or Modern only
+            if found['size'] != 'Jumbo':
+                matching = [p for p in matching if p['size'] == found['size']] or matching
         else:
             big = [p for p in matching if p['size'] != 'Standard']
             if big:
                 matching = big
+
+    matching.sort(key=lambda p: best_first(p, found))
 
     for p in matching:
         p['category'] = found['category']

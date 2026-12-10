@@ -12,7 +12,9 @@ import db
 import insights
 import sources
 
-# edit these to change the polls
+# Claude writes new poll questions every time this runs (see make_poll_questions in insights.py).
+# these are only a backup, used if Claude can't be reached
+POLL_COUNT = 4  # how many polls to make
 POLL_QUESTIONS = [
     'Best Fire-type Pokémon card?',
     'Most iconic Magic: The Gathering card?',
@@ -68,7 +70,17 @@ def main():
     build_tables()
     print(f'Built {db.DB_PATH}')
     print('Creating polls (asks Claude, takes a few seconds each)...')
-    for question in POLL_QUESTIONS:
+
+    # new questions from Claude each time, or the backup list if that fails
+    try:
+        questions = insights.make_poll_questions(POLL_COUNT)
+    except Exception as e:  # bad API key or no internet
+        print(f'  Could not get new questions from Claude ({e}), using the backup questions.')
+        questions = []
+    if not questions:
+        questions = POLL_QUESTIONS
+
+    for question in questions:
         try:
             build_poll(question)
         except Exception as e:  #bad API key or no internet, skip and keep going

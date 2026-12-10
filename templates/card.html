@@ -135,14 +135,14 @@
   </div>
 
   <div class="card-info">
-    <span class="badge">{{ card.subcategory or card.category }}</span>
-    {% if card.category != 'Sports' %}<span class="badge">{{ card.size }}</span>{% endif %}
+    <!-- hobby and size tags -->
+    <span class="badge">{{ card.category }}</span>
+    <span class="badge">{{ card.size }}</span>
     <h1>{{ card.name }}</h1>
 
-    <!-- card details -->
+    <!-- card details: every card starts with Set, Year, Card number, Rarity / Parallel,
+         then its hobby's own rows -->
     <dl class="details">
-      <dt>Category</dt><dd>{{ card.category }}{% if card.subcategory %} · {{ card.subcategory }}{% endif %}</dd>
-      {% if set_text %}<dt>Set</dt><dd>{{ set_text }}</dd>{% endif %}
       {% for label, value in details %}
         <dt>{{ label }}</dt><dd>{{ value }}</dd>
       {% endfor %}
@@ -182,7 +182,7 @@
 
       <!-- confirmation after adding or rating -->
       {% if just_added %}
-        <p class="notice">Added to TopDeck! Be the first to rate it.</p>
+        <p class="notice">Added to TopDeck! Rate it below.</p>
       {% endif %}
       {% if just_rated %}
         <p class="notice">Thanks! Your rating was saved.</p>

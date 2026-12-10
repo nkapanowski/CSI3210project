@@ -4,6 +4,7 @@
 
 import json
 import os
+import random
 import sqlite3
 
 # path to topdeck.db
@@ -12,13 +13,13 @@ DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'topdeck.db')
 # category choices, and the subcategories for Sports
 CATEGORIES = ['Magic', 'Pokémon', 'Sports', 'Other']
 # card sizes. big cards are display cards (not tournament legal)
-SIZES = ['Standard', 'Oversized', 'Modern Jumbo', 'Vintage Jumbo']  # TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
+SIZES = ['Standard', 'Oversized', 'Modern Jumbo', 'Vintage Jumbo']
 
 # which sizes each category has: Magic's big cards are "Oversized".
 # sports cards are always Standard, so they get no size choice
 SIZES_BY_CATEGORY = {
     'Magic': ['Standard', 'Oversized'],
-    'Pokémon': ['Standard', 'Modern Jumbo', 'Vintage Jumbo'],  # TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
+    'Pokémon': ['Standard', 'Modern Jumbo', 'Vintage Jumbo'],
     'Sports': ['Standard'],
     'Other': ['Standard'],   
 }
@@ -34,7 +35,6 @@ SIZE_INFO = {
     'Oversized': 'Not tournament legal',
     'Modern Jumbo': 'Not tournament legal',
     'Vintage Jumbo': 'Not tournament legal',
-    # TODO (Pokémon): add 'Modern Jumbo' and 'Vintage Jumbo' (both not tournament legal)
 }
 SPORTS = ['Baseball', 'Basketball', 'Football', 'Hockey', 'Soccer']
 
@@ -120,10 +120,13 @@ def add_card(name, category, subcategory, set_or_year, image_url=None, source='u
         in_deck_value = 0
     if size not in SIZES:
         size = 'Standard'
-    return execute('INSERT INTO cards (name, category, subcategory, set_or_year, image_url, back_image_url, '
-                   'size, details, source, external_id, in_deck) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                   (name, category, subcategory, set_or_year, image_url, back_image_url,
-                    size, json.dumps(details or []), source, external_id, in_deck_value))
+    card_id = execute('INSERT INTO cards (name, category, subcategory, set_or_year, image_url, back_image_url, '
+                      'size, details, source, external_id, in_deck) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                      (name, category, subcategory, set_or_year, image_url, back_image_url,
+                       size, json.dumps(details or []), source, external_id, in_deck_value))
+    if in_deck:
+        add_sample_ratings(card_id)
+    return card_id
 
 
 def find_saved_card(name, category, external_id=None, size='Standard'):
@@ -173,9 +176,15 @@ def get_details(card):
     return json.loads(card['details'])
 
 
+def save_insight(card_id, text):
+    """Saves a card's TopDeck Insight, so Claude only writes it once."""
+    execute('UPDATE cards SET insight_text = ? WHERE id = ?', (text, card_id))
+
+
 def add_to_deck(card_id):
     """Puts a saved card in the deck (shows in Browse)."""
     execute('UPDATE cards SET in_deck = 1 WHERE id = ?', (card_id,))
+    add_sample_ratings(card_id)
 
 
 ###---- ratings -----###
@@ -186,6 +195,23 @@ def get_user_rating(username, card_id):
     if row:
         return row['stars']
     return None
+
+
+# demo: every new card starts with a random rating from a few sample collectors,
+# so no card shows "No ratings yet". set to False after the demo to turn it off
+SAMPLE_RATINGS = True
+SAMPLE_COLLECTORS = ['vintage_val', 'holo_hunter', 'deckbuilder_dan',
+                     'rookie_rachel', 'mtg_marco', 'slab_sam']
+
+
+def add_sample_ratings(card_id):
+    """Gives a card 3-4 random ratings (mostly 3-5 stars), if it has none yet."""
+    if not SAMPLE_RATINGS:
+        return
+    if query_one('SELECT 1 FROM ratings WHERE card_id = ?', (card_id,)):
+        return
+    for name in random.sample(SAMPLE_COLLECTORS, random.randint(3, 4)):
+        add_rating(name, card_id, random.choice([2, 3, 4, 4, 4, 5, 5, 5]))
 
 
 def add_rating(username, card_id, stars):

@@ -21,11 +21,12 @@ CREATE TABLE cards (
     set_or_year TEXT,
     image_url   TEXT,
     back_image_url TEXT,                    -- back of the card, for double-sided Magic cards
-    size        TEXT DEFAULT 'Standard' CHECK (size IN ('Standard', 'Oversized', 'Modern Jumbo', 'Vintage Jumbo')),  -- TODO (Pokémon): add 'Modern Jumbo', 'Vintage Jumbo'
+    size        TEXT DEFAULT 'Standard' CHECK (size IN ('Standard', 'Oversized', 'Modern Jumbo', 'Vintage Jumbo')),
     details     TEXT,                       -- card details shown on its page, saved as JSON
     source      TEXT DEFAULT 'user',        -- starter, user, ai, scryfall, tcgdex
     external_id TEXT,                       -- the card's ID on Scryfall/TCGdex
     in_deck     INTEGER DEFAULT 1,          -- 0 = only used in a poll, not added to deck yet
+    insight_text TEXT,                      -- TopDeck Insight, saved the first time someone asks
     created_at  TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
