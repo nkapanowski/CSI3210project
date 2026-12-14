@@ -1,0 +1,9 @@
+/* faq styles */
+
+.faq-list { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 2rem; }
+.faq-item { padding: 1.5rem 1.75rem; }
+
+/* faq boxes use the .card style but shouldn't lift on hover */
+.faq-item:hover { transform: none; }
+.faq-item h2 { font-size: 1.15rem; margin-bottom: 0.5rem; }
+.faq-item p { color: var(--muted); line-height: 1.6; margin: 0; }

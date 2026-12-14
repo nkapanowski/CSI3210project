@@ -1,0 +1,55 @@
+<!-- faq page: common questions about TopDeck -->
+{% extends 'global.html' %}
+
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='faq.css') }}">
+{% endblock %}
+
+{% block title %}FAQ · TopDeck{% endblock %}
+
+{% block content %}
+<h1>Frequently Asked Questions</h1>
+<p class="card-meta">Everything you need to know about adding cards, AI search, ratings, polls, and accounts on TopDeck.</p>
+
+<div class="faq-list">
+  <section class="faq-item card">
+    <h2>How do I add a card to TopDeck?</h2>
+    <p>TopDeck starts with an empty community deck that grows as users add cards. There are three ways to add one: search for a card on <strong>Home</strong> or <strong>Browse</strong> and click <strong>+ Add to TopDeck</strong> on an AI suggestion, open a card from a poll and click <strong>+ Add to TopDeck</strong> on its page, or use the <strong>Add a Card</strong> form in the top bar (where you can also upload a JPG, PNG, WEBP, or GIF photo up to 5 MB).</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>How does AI Search work, and what does "✕ Not what I meant" do?</h2>
+    <p>When you search by name or plain description (such as <em>"best 80s rookie cards"</em> or <em>"Charizard Base Set 4/102"</em>), TopDeck combines Claude AI with live lookups from Scryfall (Magic), TCGdex (Pokémon), and CardSight AI (Sports) to show real printings. Clicking <strong>✕ Not what I meant</strong> records that the card wasn't a good match so future searches improve.</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>Why do only Magic cards flip when I click them?</h2>
+    <p>Scryfall provides both faces of double-sided Magic cards as well as the standard Magic card back, so clicking a Magic card flips it over (and you can use the <strong>🔍 Enlarge</strong> button to zoom in). Pokémon and Sports databases only provide front images, so clicking those cards enlarges them directly.</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>How do card sizes like Oversized and Jumbo work?</h2>
+    <p>Each game supports its own official display sizes: Magic supports <strong>Standard</strong> and <strong>Oversized</strong> (such as Planechase or Commander display cards), Pokémon and Other support <strong>Standard</strong>, <strong>Jumbo</strong>, <strong>Vintage Jumbo</strong> (pre-2020), and <strong>Modern Jumbo</strong> (2020 and newer), and Sports cards are always <strong>Standard</strong>. When adding from AI search, TopDeck locks the size to the real printing.</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>How do star ratings and 0-star clearing work?</h2>
+    <p>Once signed in, you can rate any card in the deck from <strong>1 to 5 stars</strong> on its card page, and the community average updates right away. If you want to clear your rating back to <strong>0 stars</strong>, click the lit star you already selected to uncheck it and submit.</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>What is a TopDeck Insight?</h2>
+    <p>On any card's page, clicking <strong>Get TopDeck Insight</strong> asks Claude to write a 2–3 sentence summary explaining why the card matters to collectors or players—covering its history, set, gameplay, or career significance without giving prices or investment advice. Once generated, the insight is saved on the card page for everyone to read.</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>How do community polls work?</h2>
+    <p>Visit the <strong>Polls</strong> tab to vote once in each themed matchup. Before voting, you'll see the candidate cards; as soon as you submit your pick, the poll switches to live percentage bars with your choice highlighted in gold. If a poll card isn't in the main deck yet, you can click its name to open its page and add it.</p>
+  </section>
+
+  <section class="faq-item card">
+    <h2>How does sign-in work, and is my password stored on TopDeck?</h2>
+    <p>Anyone can browse cards, read TopDeck Insights, and view poll results without an account, while signing in is required to add cards, rate, or vote. Authentication is handled through Firebase using Google Sign-In or an email and password—TopDeck never sees or stores your password, and signing in returns you straight to the page you were on.</p>
+  </section>
+</div>
+{% endblock %}
